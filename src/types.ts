@@ -1,15 +1,19 @@
-export type AbsenceType = 'conge' | 'rtt' | 'teletravail' | 'maladie';
+export type AbsenceType = 'conge' | 'rtt' | 'teletravail' | 'maladie' | 'recup';
 
 export const ABSENCE_LABELS: Record<AbsenceType, string> = {
   conge: 'Congé',
   rtt: 'RTT',
   teletravail: 'Télétravail',
   maladie: 'Maladie',
+  recup: 'Récupération',
 };
 
 /** Absence types a user can submit through "Mes absences" for director approval.
  * Télétravail is excluded — it's purely declarative, booked directly with no
- * approval step. */
+ * approval step. Récupération is excluded too — it's never requested here;
+ * it's declared directly on the timesheet, drawn down from the recovery
+ * balance earned through already-approved overtime requests (see
+ * OvertimeRequest and recupBalance in timesheetCalc.ts). */
 export const REQUESTABLE_ABSENCE_TYPES: AbsenceType[] = ['conge', 'rtt', 'maladie'];
 
 /** Default yearly quotas (in workdays), used when a person has no override set. */
@@ -156,6 +160,22 @@ export interface AbsenceRequest {
   status: RequestStatus;
 }
 
+/** A claim for extra hours worked on a specific day, sent to the person's
+ * manager the same way an absence request is. Once approved, those hours
+ * credit the person's recovery balance (see recupBalance in
+ * timesheetCalc.ts) — they don't create a Booking or touch Plan de charge,
+ * unlike an approved absence request. */
+export interface OvertimeRequest {
+  id: string;
+  personId: string;
+  /** ISO date (YYYY-MM-DD) the extra hours were worked. */
+  date: string;
+  /** Extra hours worked that day, beyond the normal HOURS_PER_DAY. */
+  hours: number;
+  note?: string;
+  status: RequestStatus;
+}
+
 /** A single non-working calendar day (e.g. "14 juillet"), entered by an admin. */
 export interface PublicHoliday {
   id: string;
@@ -166,35 +186,33 @@ export interface PublicHoliday {
 
 export type ZoomLevel = 'semaine' | 'mois' | 'annee';
 
-/** A day needs this many declared hours (anywhere in TIMESHEET_HOURS) to count as complete. */
+/** A normal workday's length in hours — used to convert an OvertimeRequest's
+ * declared hours into recovery days (hours / HOURS_PER_DAY). Declaring a
+ * timesheet day itself no longer counts hours at all (see TimesheetDay); it
+ * stays a day-length constant purely for that overtime/recup conversion. */
 export const HOURS_PER_DAY = 7;
 
-/** Clock-hour window that counts as regular time; slots outside it are overtime. */
-export const OFFICE_START_HOUR = 9;
-export const OFFICE_END_HOUR = 19;
-
-/** Full range of hourly slots offered on the timesheet grid — wider than office
- * hours on both ends so early starts and evening overtime can be declared. */
-export const TIMESHEET_START_HOUR = 7;
-export const TIMESHEET_END_HOUR = 22;
-export const TIMESHEET_HOURS = Array.from(
-  { length: TIMESHEET_END_HOUR - TIMESHEET_START_HOUR },
-  (_, i) => TIMESHEET_START_HOUR + i,
-);
-
-/** What one declared hour was spent on — a project, or an absence type. */
-export interface TimesheetHourSlot {
+/** What one allocation covers: a project, or an absence type (including
+ * 'recup', drawn from the recovery balance) — and what share of the day
+ * (0-100) it takes up. A day's allocations should sum to at most 100; the
+ * remainder, if any, is simply undeclared time for that day. */
+export interface TimesheetAllocation {
   projectId?: string;
   absenceType?: AbsenceType;
+  /** 0-100. */
+  percent: number;
 }
 
-/** One person's timesheet for one day: one slot per hour in TIMESHEET_HOURS, null where undeclared. */
+/** One person's timesheet for one day: the day split into percentages across
+ * projects/absences, replacing an earlier hour-by-hour grid — declaring
+ * "60% on this project, 40% on that one" instead of picking specific clock
+ * hours. */
 export interface TimesheetDay {
   id: string;
   personId: string;
   /** ISO date (YYYY-MM-DD). */
   date: string;
-  hours: (TimesheetHourSlot | null)[];
+  allocations: TimesheetAllocation[];
 }
 
 /**

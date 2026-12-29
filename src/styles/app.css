@@ -799,16 +799,15 @@
   font-size: 13px;
 }
 
-/* A third, ad-hoc semantic color marking the 9h-19h office-hours columns on the
-   timesheet grid — kept apart from the design system's cyan/magenta accents so
-   it never collides with the "missing declaration" alert color used on the
-   same grid. Hours outside that window (early start / evening overtime) stay
-   in the grid's plain neutral tone so the office-hours block reads first. */
+/* --ts-office-accent/--ts-office-tint started as the timesheet grid's own
+   office-hours marker; that grid is gone (timesheets are declared as % of
+   day now, see .ts-alloc-*), but the tokens are still used elsewhere (salary
+   history's pending-rate badge, auth debug labels) so they stay defined. */
 :root {
   --ts-office-accent: #b7791f;
   --ts-office-tint: #fbf0dc;
   /* No green exists in the two-accent Broadsheet palette — needed here to mark
-     a fully-declared (7h) day on the team timesheet matrix. */
+     a fully-declared (100%) day on the team timesheet matrix. */
   --ts-success: #1f7a43;
   --ts-success-tint: #e6f4ea;
 }
@@ -818,31 +817,13 @@
   flex-direction: column;
   border-top: 1px solid var(--color-divider);
 }
-.ts-hours-header {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: 0 0 var(--space-1) var(--space-2);
-  border-left: 3px solid transparent;
-}
-.ts-hour-head {
-  width: 32px;
-  flex: none;
-  text-align: center;
-  font-size: 10px;
-  color: color-mix(in srgb, var(--color-text) 55%, transparent);
-}
-.ts-hour-head-office {
-  color: var(--ts-office-accent);
-  font-weight: var(--font-heading-weight);
-}
 .ts-day-row {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   /* Fixed padding/border on every row (not just incomplete ones) keeps the
-     hour columns aligned regardless of a row's highlight state. */
-  padding: var(--space-2) 0 var(--space-2) var(--space-2);
+     columns aligned regardless of a row's highlight state. */
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--color-divider);
   border-left: 3px solid transparent;
 }
@@ -855,45 +836,65 @@
 }
 .ts-day-label {
   flex: none;
-  width: 200px;
+  width: 160px;
   font-family: var(--font-heading);
   font-weight: var(--font-heading-weight);
   font-size: 14px;
   text-transform: capitalize;
 }
-.ts-hour-cells {
+.ts-day-body {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 6px;
 }
-.ts-hour-cell {
-  width: 32px;
-  height: 32px;
+.ts-alloc-bar {
+  display: flex;
+  height: 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--color-divider);
-  cursor: pointer;
-  padding: 0;
-}
-.ts-hour-empty {
+  overflow: hidden;
   background: var(--color-neutral-100);
+  border: 1px solid var(--color-divider);
 }
-.ts-hour-empty:hover {
-  background: var(--color-neutral-200);
+.ts-alloc-segment {
+  height: 100%;
 }
-.ts-hour-office {
-  border-color: var(--ts-office-accent);
-  border-width: 2px;
+.ts-alloc-rows {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
-.ts-hour-empty.ts-hour-office {
-  background: var(--ts-office-tint);
+.ts-alloc-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
-.ts-hour-empty.ts-hour-office:hover {
-  background: color-mix(in srgb, var(--ts-office-tint) 60%, var(--color-neutral-200));
+.ts-alloc-label {
+  white-space: nowrap;
+}
+.ts-alloc-percent {
+  width: 56px;
+  padding: 2px 6px;
+  text-align: right;
+}
+.ts-alloc-add {
+  font-size: 13px;
+  padding: 4px 10px;
 }
 .ts-day-total {
   flex: none;
-  margin-left: auto;
+  width: 48px;
+  text-align: right;
   font-size: 13px;
   color: color-mix(in srgb, var(--color-text) 60%, transparent);
+}
+.ts-recup-card {
+  width: fit-content;
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .ts-team-table th,

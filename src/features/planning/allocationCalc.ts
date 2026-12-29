@@ -1,5 +1,5 @@
 import { isWeekend, toISODate } from '../../lib/dates';
-import { DEFAULT_WORK_DAYS_PER_WEEK, HOURS_PER_DAY, type Booking, type Person, type SalaryRecord, type TimesheetDay } from '../../types';
+import { DEFAULT_WORK_DAYS_PER_WEEK, type Booking, type Person, type SalaryRecord, type TimesheetDay } from '../../types';
 import { coveredHalves, isPersonCustomOffDay } from './calc';
 import { dailyRateOn } from './salaryCalc';
 
@@ -62,7 +62,10 @@ export function realDaysInMonth(
     const iso = toISODate(date);
     if (iso <= todayIso) {
       const declared = timesheetByDate.get(iso);
-      if (declared) sum += declared.hours.filter((h) => h?.projectId === projectId).length / HOURS_PER_DAY;
+      if (declared) {
+        const percent = declared.allocations.filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
+        sum += percent / 100;
+      }
     } else {
       for (const booking of personProjectBookings) sum += coveredHalves(booking, iso).length * 0.5;
     }
@@ -116,7 +119,10 @@ export function realCostInMonth(
     const rate = dailyRateOn(salaryHistory, iso, fallbackRate, person?.socialChargesByMonth);
     if (iso <= todayIso) {
       const declared = timesheetByDate.get(iso);
-      if (declared) sum += (declared.hours.filter((h) => h?.projectId === projectId).length / HOURS_PER_DAY) * rate;
+      if (declared) {
+        const percent = declared.allocations.filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
+        sum += (percent / 100) * rate;
+      }
     } else {
       for (const booking of personProjectBookings) sum += coveredHalves(booking, iso).length * 0.5 * rate;
     }

@@ -1,5 +1,5 @@
 import { addDays, toISODate } from '../lib/dates';
-import type { AbsenceRequest, Booking, Person, Project, PublicHoliday } from '../types';
+import type { AbsenceRequest, Booking, OvertimeRequest, Person, Project, PublicHoliday } from '../types';
 
 const today = new Date();
 const iso = (offsetDays: number) => toISODate(addDays(today, offsetDays));
@@ -39,6 +39,12 @@ export const DEMO_REQUESTS: AbsenceRequest[] = [
   { id: 'r1', personId: 'p2', type: 'conge', startDate: iso(12), endDate: iso(16), status: 'pending' },
   { id: 'r2', personId: 'p6', type: 'rtt', startDate: iso(3), endDate: iso(3), status: 'pending' },
   { id: 'r3', personId: 'p4', type: 'maladie', startDate: iso(-1), endDate: iso(0), status: 'pending' },
+];
+
+export const DEMO_OVERTIME_REQUESTS: OvertimeRequest[] = [
+  { id: 'o1', personId: 'p4', date: iso(-6), hours: 3, status: 'approved' },
+  { id: 'o2', personId: 'p4', date: iso(-3), hours: 2, status: 'pending' },
+  { id: 'o3', personId: 'p2', date: iso(-10), hours: 4, status: 'approved' },
 ];
 
 export const DEMO_HOLIDAYS: PublicHoliday[] = [

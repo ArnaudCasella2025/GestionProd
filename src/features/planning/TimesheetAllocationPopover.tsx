@@ -1,27 +1,21 @@
 import { ABSENCE_LABELS, type AbsenceType, type Project } from '../../types';
 import { usePopoverPosition } from './usePopoverPosition';
 
-interface TimesheetHourPopoverProps {
+interface TimesheetAllocationPopoverProps {
   x: number;
   y: number;
   projects: Project[];
-  hasValue: boolean;
+  /** Whether to offer "Récupération" — hidden once the person's recovery
+   * balance is spent, since there's no quota to request more of like
+   * congés/RTT: it's only ever as much as approved overtime has earned. */
+  recupAvailable: boolean;
   onSelectProject: (projectId: string) => void;
   onSelectAbsence: (type: AbsenceType) => void;
-  onClear: () => void;
 }
 
 const ABSENCE_TYPES: AbsenceType[] = ['conge', 'rtt', 'teletravail', 'maladie'];
 
-export function TimesheetHourPopover({
-  x,
-  y,
-  projects,
-  hasValue,
-  onSelectProject,
-  onSelectAbsence,
-  onClear,
-}: TimesheetHourPopoverProps) {
+export function TimesheetAllocationPopover({ x, y, projects, recupAvailable, onSelectProject, onSelectAbsence }: TimesheetAllocationPopoverProps) {
   const { ref, style } = usePopoverPosition(x, y);
 
   return (
@@ -40,9 +34,10 @@ export function TimesheetHourPopover({
           {ABSENCE_LABELS[type]}
         </button>
       ))}
-      {hasValue && (
-        <button type="button" className="pdc-popover-option" style={{ color: 'var(--color-accent-2-700)' }} onClick={onClear}>
-          Effacer cette heure
+      {recupAvailable && (
+        <button type="button" className="pdc-popover-option" onClick={() => onSelectAbsence('recup')}>
+          <span className="pdc-color-dot pdc-color-dot-hatch" />
+          {ABSENCE_LABELS.recup}
         </button>
       )}
     </div>

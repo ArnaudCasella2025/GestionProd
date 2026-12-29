@@ -18,13 +18,14 @@ import type {
   AllocationOverride,
   Booking,
   DayHalf,
+  OvertimeRequest,
   Person,
   Project,
   PublicHoliday,
+  TimesheetAllocation,
   TimesheetDay,
-  TimesheetHourSlot,
 } from '../types';
-import { DEMO_PEOPLE, DEMO_PROJECTS, DEMO_BOOKINGS, DEMO_REQUESTS, DEMO_HOLIDAYS } from '../data/demoData';
+import { DEMO_PEOPLE, DEMO_PROJECTS, DEMO_BOOKINGS, DEMO_REQUESTS, DEMO_OVERTIME_REQUESTS, DEMO_HOLIDAYS } from '../data/demoData';
 
 function useCollectionData<T>(name: string): { data: T[]; loading: boolean } {
   const [data, setData] = useState<T[]>([]);
@@ -63,6 +64,7 @@ export function useProjects(): { data: Project[]; loading: boolean } {
 }
 export const useBookings = () => useCollectionData<Booking>('bookings');
 export const useRequests = () => useCollectionData<AbsenceRequest>('requests');
+export const useOvertimeRequests = () => useCollectionData<OvertimeRequest>('overtimeRequests');
 export const useTimesheets = () => useCollectionData<TimesheetDay>('timesheets');
 export const useAllocationOverrides = () => useCollectionData<AllocationOverride>('allocationOverrides');
 export const usePublicHolidays = () => useCollectionData<PublicHoliday>('publicHolidays');
@@ -118,9 +120,9 @@ export async function deleteProject(id: string) {
   await deleteDoc(doc(db, 'projects', id));
 }
 
-/** Overwrites a person's whole day of declared hours (one doc per person per day). */
-export async function setTimesheetDay(personId: string, date: string, hours: (TimesheetHourSlot | null)[]) {
-  await setDoc(doc(db, 'timesheets', `${personId}_${date}`), { personId, date, hours });
+/** Overwrites a person's whole day of declared allocations (one doc per person per day). */
+export async function setTimesheetDay(personId: string, date: string, allocations: TimesheetAllocation[]) {
+  await setDoc(doc(db, 'timesheets', `${personId}_${date}`), { personId, date, allocations });
 }
 
 /** Sets (or replaces) the manual "Officiel" override for one person/project/month. */
@@ -166,6 +168,25 @@ export async function createRequest(personId: string, type: AbsenceType, startDa
   } satisfies Omit<AbsenceRequest, 'id'>);
 }
 
+export async function createOvertimeRequest(personId: string, date: string, hours: number, note?: string) {
+  // Destructured so `note` is left out entirely when empty, rather than
+  // written as an explicit `undefined` (which Firestore rejects).
+  const base = { personId, date, hours, status: 'pending' as const };
+  await addDoc(collection(db, 'overtimeRequests'), note?.trim() ? { ...base, note: note.trim() } : base);
+}
+
+/** Flips an overtime request to approved — unlike an absence request, this
+ * never creates a Booking: the recovery balance it credits (recupBalance in
+ * timesheetCalc.ts) is computed on the fly from approved requests, there's no
+ * separate counter document to update. */
+export async function approveOvertimeRequest(id: string) {
+  await updateDoc(doc(db, 'overtimeRequests', id), { status: 'approved' });
+}
+
+export async function refuseOvertimeRequest(id: string) {
+  await updateDoc(doc(db, 'overtimeRequests', id), { status: 'refused' });
+}
+
 export async function createPublicHoliday(date: string, label: string) {
   await addDoc(collection(db, 'publicHolidays'), { date, label } satisfies Omit<PublicHoliday, 'id'>);
 }
@@ -192,6 +213,10 @@ export async function seedDemoData() {
   for (const request of DEMO_REQUESTS) {
     const { id, ...rest } = request;
     batch.set(doc(db, 'requests', id), rest);
+  }
+  for (const request of DEMO_OVERTIME_REQUESTS) {
+    const { id, ...rest } = request;
+    batch.set(doc(db, 'overtimeRequests', id), rest);
   }
   for (const holiday of DEMO_HOLIDAYS) {
     const { id, ...rest } = holiday;

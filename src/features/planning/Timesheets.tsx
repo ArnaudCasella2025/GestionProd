@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTestRole } from '../../lib/testRole';
-import type { Person, Project, TimesheetDay } from '../../types';
+import type { OvertimeRequest, Person, Project, TimesheetDay } from '../../types';
 import { TimesheetDeclare } from './TimesheetDeclare';
 import { TimesheetTeamView } from './TimesheetTeamView';
 
@@ -8,11 +8,12 @@ interface TimesheetsProps {
   people: Person[];
   projects: Project[];
   timesheets: TimesheetDay[];
+  overtimeRequests: OvertimeRequest[];
 }
 
 type Mode = 'declare' | 'team';
 
-export function Timesheets({ people, projects, timesheets }: TimesheetsProps) {
+export function Timesheets({ people, projects, timesheets, overtimeRequests }: TimesheetsProps) {
   const { role } = useTestRole();
   const canSeeTeamView = role === 'admin';
   const [mode, setMode] = useState<Mode>('declare');
@@ -23,7 +24,7 @@ export function Timesheets({ people, projects, timesheets }: TimesheetsProps) {
       <header className="pdc-header">
         <h1>Timesheets</h1>
         <p className="text-muted">
-          Déclarez le temps passé sur vos projets, heure par heure. Chaque journée compte 7 heures à affecter.
+          Déclarez le temps passé sur vos projets en % de votre journée.
         </p>
         <div className="pdc-header-rule-thick" />
         <div className="pdc-header-rule-thin" />
@@ -49,7 +50,7 @@ export function Timesheets({ people, projects, timesheets }: TimesheetsProps) {
       )}
 
       {effectiveMode === 'declare' ? (
-        <TimesheetDeclare people={people} projects={projects} timesheets={timesheets} />
+        <TimesheetDeclare people={people} projects={projects} timesheets={timesheets} overtimeRequests={overtimeRequests} />
       ) : (
         <TimesheetTeamView people={people} projects={projects} timesheets={timesheets} />
       )}

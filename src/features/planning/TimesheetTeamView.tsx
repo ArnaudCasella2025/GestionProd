@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { addMonths, eachDay, isWeekend, startOfMonth, toISODate } from '../../lib/dates';
-import { ABSENCE_LABELS, HOURS_PER_DAY, type AbsenceType, type Person, type Project, type TimesheetDay } from '../../types';
-import { declaredHoursCount } from './timesheetCalc';
+import { ABSENCE_LABELS, type AbsenceType, type Person, type Project, type TimesheetDay } from '../../types';
+import { declaredPercent } from './timesheetCalc';
 
 interface TimesheetTeamViewProps {
   people: Person[];
@@ -18,12 +18,14 @@ interface ActivityRow {
 
 const ALL = '__all__';
 
-/** Green on exactly 7h, grey below, red above 7h. Non-worked days (weekend for now —
- * this app has no public-holiday calendar yet) are left blank/white, not scored. */
-function cellClass(count: number, day: Date): string {
+/** Green on exactly 100%, grey below, red above 100% (shouldn't happen in
+ * practice — nothing ever writes an over-100% day — but flagged defensively
+ * in case of stale/edited data). Non-worked days (weekend for now — this app
+ * has no public-holiday calendar yet) are left blank/white, not scored. */
+function cellClass(percent: number, day: Date): string {
   if (isWeekend(day)) return 'ts-cell-off';
-  if (count > HOURS_PER_DAY) return 'ts-cell-alert';
-  if (count === HOURS_PER_DAY) return 'ts-cell-complete';
+  if (percent > 100) return 'ts-cell-alert';
+  if (percent === 100) return 'ts-cell-complete';
   return 'ts-cell-under';
 }
 
@@ -44,7 +46,7 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
     return map;
   }, [timesheets]);
 
-  // Per person, hours declared each day broken down by which project/absence they went to.
+  // Per person, the day's % declared broken down by which project/absence they went to.
   const activityRowsByPerson = useMemo(() => {
     const monthDates = new Set(monthDays.map((d) => toISODate(d)));
     const byPerson = new Map<string, Map<string, ActivityRow>>();
@@ -55,21 +57,20 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
         activities = new Map();
         byPerson.set(t.personId, activities);
       }
-      for (const slot of t.hours) {
-        if (!slot) continue;
-        const key = slot.projectId ?? `absence:${slot.absenceType}`;
+      for (const alloc of t.allocations) {
+        const key = alloc.projectId ?? `absence:${alloc.absenceType}`;
         let row = activities.get(key);
         if (!row) {
-          const project = slot.projectId ? projectsById.get(slot.projectId) : undefined;
+          const project = alloc.projectId ? projectsById.get(alloc.projectId) : undefined;
           row = {
             key,
-            label: slot.projectId ? (project?.name ?? 'Projet supprimé') : ABSENCE_LABELS[slot.absenceType as AbsenceType],
+            label: alloc.projectId ? (project?.name ?? 'Projet supprimé') : ABSENCE_LABELS[alloc.absenceType as AbsenceType],
             color: project?.color,
             perDate: new Map(),
           };
           activities.set(key, row);
         }
-        row.perDate.set(t.date, (row.perDate.get(t.date) ?? 0) + 1);
+        row.perDate.set(t.date, (row.perDate.get(t.date) ?? 0) + alloc.percent);
       }
     }
     const result = new Map<string, ActivityRow[]>();
@@ -99,7 +100,7 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
           </span>
         </div>
         <span className="text-muted pdc-toolbar-hint">
-          Vert = 7h déclarées · Gris = incomplet · Rouge = heures sup. · Blanc = jour non travaillé
+          Vert = 100% déclarés · Gris = incomplet · Rouge = plus de 100% · Blanc = jour non travaillé
         </span>
       </div>
 
@@ -159,10 +160,10 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
                       </td>
                       {monthDays.map((d) => {
                         const iso = toISODate(d);
-                        const count = row.perDate.get(iso) ?? 0;
+                        const percent = row.perDate.get(iso) ?? 0;
                         return (
-                          <td key={iso} className={cellClass(count, d)} style={{ textAlign: 'center' }}>
-                            {count}
+                          <td key={iso} className={cellClass(percent, d)} style={{ textAlign: 'center' }}>
+                            {percent}%
                           </td>
                         );
                       })}
@@ -176,10 +177,10 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
                       <td style={{ whiteSpace: 'nowrap', fontWeight: 'var(--font-heading-weight)' }}>{person.name}</td>
                       {monthDays.map((d) => {
                         const iso = toISODate(d);
-                        const declared = declaredHoursCount(byPersonDate.get(`${person.id}__${iso}`));
+                        const declared = declaredPercent(byPersonDate.get(`${person.id}__${iso}`));
                         return (
                           <td key={iso} className={cellClass(declared, d)} style={{ textAlign: 'center' }}>
-                            {declared}
+                            {declared}%
                           </td>
                         );
                       })}
@@ -193,10 +194,10 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
                         </td>
                         {monthDays.map((d) => {
                           const iso = toISODate(d);
-                          const count = row.perDate.get(iso) ?? 0;
+                          const percent = row.perDate.get(iso) ?? 0;
                           return (
-                            <td key={iso} className={cellClass(count, d)} style={{ textAlign: 'center' }}>
-                              {count}
+                            <td key={iso} className={cellClass(percent, d)} style={{ textAlign: 'center' }}>
+                              {percent}%
                             </td>
                           );
                         })}

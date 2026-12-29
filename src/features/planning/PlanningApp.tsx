@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
+  approveOvertimeRequest,
   approveRequest,
+  refuseOvertimeRequest,
   refuseRequest,
   useAllocationOverrides,
   useBookings,
+  useOvertimeRequests,
   usePeople,
   useProjects,
   usePublicHolidays,
@@ -30,6 +33,7 @@ export function PlanningApp() {
   const { data: projects } = useProjects();
   const { data: bookings } = useBookings();
   const { data: requests } = useRequests();
+  const { data: overtimeRequests } = useOvertimeRequests();
   const { data: timesheets } = useTimesheets();
   const { data: allocationOverrides } = useAllocationOverrides();
   const { data: holidays } = usePublicHolidays();
@@ -42,13 +46,16 @@ export function PlanningApp() {
   const testPersonId = resolveTestPersonId(personId, people);
   // Admin sees every pending request. Everyone else sees their own pending
   // request (so they can track it) plus, for a Responsable, the ones sent
-  // to them as manager — a plain User only ever sees their own.
-  const pendingRequestCount = requests.filter((r) => {
-    if (r.status !== 'pending') return false;
+  // to them as manager — a plain User only ever sees their own. Overtime
+  // requests are decided on by the exact same people, so they count too.
+  function isVisibleRequest(requestPersonId: string): boolean {
     if (role === 'admin') return true;
-    if (r.personId === testPersonId) return true;
-    return role === 'responsable' && peopleById.get(r.personId)?.managerId === testPersonId;
-  }).length;
+    if (requestPersonId === testPersonId) return true;
+    return role === 'responsable' && peopleById.get(requestPersonId)?.managerId === testPersonId;
+  }
+  const pendingRequestCount =
+    requests.filter((r) => r.status === 'pending' && isVisibleRequest(r.personId)).length +
+    overtimeRequests.filter((r) => r.status === 'pending' && isVisibleRequest(r.personId)).length;
 
   return (
     <div className="pdc-layout">
@@ -65,7 +72,9 @@ export function PlanningApp() {
       )}
       {effectiveView === 'production' && <PlanDeProduction people={people} projects={projects} bookings={bookings} />}
       {effectiveView === 'semainier' && <Semainier people={people} projects={projects} bookings={bookings} />}
-      {effectiveView === 'timesheets' && <Timesheets people={people} projects={projects} timesheets={timesheets} />}
+      {effectiveView === 'timesheets' && (
+        <Timesheets people={people} projects={projects} timesheets={timesheets} overtimeRequests={overtimeRequests} />
+      )}
       {effectiveView === 'affectation' && (
         <PermanentAllocations
           people={people}
@@ -75,16 +84,27 @@ export function PlanningApp() {
           allocationOverrides={allocationOverrides}
         />
       )}
-      {effectiveView === 'absences' && <MyAbsences people={people} requests={requests} bookings={bookings} />}
+      {effectiveView === 'absences' && (
+        <MyAbsences
+          people={people}
+          requests={requests}
+          bookings={bookings}
+          overtimeRequests={overtimeRequests}
+          timesheets={timesheets}
+        />
+      )}
       {effectiveView === 'projets' && <Projects projects={projects} bookings={bookings} people={people} />}
       {effectiveView === 'equipe' && <Equipe people={people} holidays={holidays} />}
 
       {requestsOpen && (
         <RequestsModal
           requests={requests}
+          overtimeRequests={overtimeRequests}
           peopleById={peopleById}
           onApprove={(request) => approveRequest(request).catch(console.error)}
           onRefuse={(id) => refuseRequest(id).catch(console.error)}
+          onApproveOvertime={(request) => approveOvertimeRequest(request.id).catch(console.error)}
+          onRefuseOvertime={(id) => refuseOvertimeRequest(id).catch(console.error)}
           onClose={() => setRequestsOpen(false)}
         />
       )}
