@@ -63,7 +63,7 @@ export function realDaysInMonth(
     if (iso <= todayIso) {
       const declared = timesheetByDate.get(iso);
       if (declared) {
-        const percent = declared.allocations.filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
+        const percent = (declared.allocations ?? []).filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
         sum += percent / 100;
       }
     } else {
@@ -120,7 +120,7 @@ export function realCostInMonth(
     if (iso <= todayIso) {
       const declared = timesheetByDate.get(iso);
       if (declared) {
-        const percent = declared.allocations.filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
+        const percent = (declared.allocations ?? []).filter((a) => a.projectId === projectId).reduce((s, a) => s + a.percent, 0);
         sum += (percent / 100) * rate;
       }
     } else {

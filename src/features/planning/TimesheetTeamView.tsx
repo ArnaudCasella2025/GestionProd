@@ -57,7 +57,7 @@ export function TimesheetTeamView({ people, projects, timesheets }: TimesheetTea
         activities = new Map();
         byPerson.set(t.personId, activities);
       }
-      for (const alloc of t.allocations) {
+      for (const alloc of t.allocations ?? []) {
         const key = alloc.projectId ?? `absence:${alloc.absenceType}`;
         let row = activities.get(key);
         if (!row) {

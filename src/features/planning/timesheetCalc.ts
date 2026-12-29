@@ -2,10 +2,13 @@ import { addDays, isWeekend, toISODate } from '../../lib/dates';
 import { HOURS_PER_DAY, type OvertimeRequest, type TimesheetDay } from '../../types';
 
 /** A day's total declared share (0-100+, though it should never exceed 100
- * in practice — nothing writes an over-100 day). */
+ * in practice — nothing writes an over-100 day). Guards against a doc saved
+ * before the switch to percentage-based declaration, which has no
+ * `allocations` field at all (the old hour-grid shape) — read as simply
+ * undeclared rather than crashing. */
 export function declaredPercent(day: TimesheetDay | undefined): number {
   if (!day) return 0;
-  return day.allocations.reduce((sum, a) => sum + a.percent, 0);
+  return (day.allocations ?? []).reduce((sum, a) => sum + a.percent, 0);
 }
 
 export interface MissingDay {
@@ -66,7 +69,7 @@ export function recupBalance(personId: string, overtimeRequests: OvertimeRequest
   let usedDays = 0;
   for (const t of timesheets) {
     if (t.personId !== personId) continue;
-    for (const a of t.allocations) {
+    for (const a of t.allocations ?? []) {
       if (a.absenceType === 'recup') usedDays += a.percent / 100;
     }
   }
