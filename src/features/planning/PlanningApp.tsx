@@ -73,7 +73,14 @@ export function PlanningApp() {
       {effectiveView === 'production' && <PlanDeProduction people={people} projects={projects} bookings={bookings} />}
       {effectiveView === 'semainier' && <Semainier people={people} projects={projects} bookings={bookings} />}
       {effectiveView === 'timesheets' && (
-        <Timesheets people={people} projects={projects} timesheets={timesheets} overtimeRequests={overtimeRequests} />
+        <Timesheets
+          people={people}
+          projects={projects}
+          timesheets={timesheets}
+          overtimeRequests={overtimeRequests}
+          bookings={bookings}
+          holidays={holidays}
+        />
       )}
       {effectiveView === 'affectation' && (
         <PermanentAllocations
@@ -84,15 +91,7 @@ export function PlanningApp() {
           allocationOverrides={allocationOverrides}
         />
       )}
-      {effectiveView === 'absences' && (
-        <MyAbsences
-          people={people}
-          requests={requests}
-          bookings={bookings}
-          overtimeRequests={overtimeRequests}
-          timesheets={timesheets}
-        />
-      )}
+      {effectiveView === 'absences' && <MyAbsences people={people} requests={requests} bookings={bookings} />}
       {effectiveView === 'projets' && <Projects projects={projects} bookings={bookings} people={people} />}
       {effectiveView === 'equipe' && <Equipe people={people} holidays={holidays} />}
 

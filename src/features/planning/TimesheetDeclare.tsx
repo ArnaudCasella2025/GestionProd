@@ -1,24 +1,40 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useState, type FormEvent, type MouseEvent } from 'react';
 import { addDays, eachDay, formatDayLabel, formatFullDate, fromISODate, isWeekend, startOfWeek, toISODate } from '../../lib/dates';
-import { setTimesheetDay } from '../../lib/repository';
+import { createOvertimeRequest, setTimesheetDay } from '../../lib/repository';
 import { resolveTestPersonId, useTestRole } from '../../lib/testRole';
 import {
   ABSENCE_LABELS,
   type AbsenceType,
+  type Booking,
   type OvertimeRequest,
   type Person,
   type Project,
+  type PublicHoliday,
+  type RequestStatus,
   type TimesheetAllocation,
   type TimesheetDay,
 } from '../../types';
 import { TimesheetAllocationPopover } from './TimesheetAllocationPopover';
-import { declaredPercent, missingDaysForPerson, recupBalance, totalMissingDays } from './timesheetCalc';
+import { declaredPercent, missingDaysForPerson, recupBalance, timesheetBlockReason, totalMissingDays } from './timesheetCalc';
+
+const OVERTIME_STATUS_LABEL: Record<RequestStatus, string> = {
+  pending: 'En attente',
+  approved: 'Validée',
+  refused: 'Refusée',
+};
+const OVERTIME_STATUS_TAG_CLASS: Record<RequestStatus, string> = {
+  pending: 'tag-accent',
+  approved: 'tag-success',
+  refused: 'tag-neutral',
+};
 
 interface TimesheetDeclareProps {
   people: Person[];
   projects: Project[];
   timesheets: TimesheetDay[];
   overtimeRequests: OvertimeRequest[];
+  bookings: Booking[];
+  holidays: PublicHoliday[];
 }
 
 interface ActivePicker {
@@ -30,7 +46,7 @@ interface ActivePicker {
 const LOOKBACK_DAYS = 60;
 const PERCENT_STEP = 5;
 
-export function TimesheetDeclare({ people, projects, timesheets, overtimeRequests }: TimesheetDeclareProps) {
+export function TimesheetDeclare({ people, projects, timesheets, overtimeRequests, bookings, holidays }: TimesheetDeclareProps) {
   const { personId: testPersonId } = useTestRole();
   // "Ma saisie" always declares the current person's own time — nobody,
   // admin included, edits someone else's timesheet from here (see "Vue
@@ -39,6 +55,9 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
   const [anchor, setAnchor] = useState(() => new Date());
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [activePicker, setActivePicker] = useState<ActivePicker | null>(null);
+  const [overtimeDate, setOvertimeDate] = useState('');
+  const [overtimeHours, setOvertimeHours] = useState('');
+  const [overtimeNote, setOvertimeNote] = useState('');
 
   const projectsById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const byDate = useMemo(() => {
@@ -50,9 +69,27 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
   const weekDays = useMemo(() => eachDay(startOfWeek(anchor), 7), [anchor]);
   const todayIso = toISODate(new Date());
 
-  const missing = useMemo(() => missingDaysForPerson(personId, timesheets, LOOKBACK_DAYS), [personId, timesheets]);
+  const missing = useMemo(
+    () => missingDaysForPerson(personId, timesheets, LOOKBACK_DAYS, bookings, holidays),
+    [personId, timesheets, bookings, holidays],
+  );
   const totalMissing = totalMissingDays(missing);
   const recup = useMemo(() => recupBalance(personId, overtimeRequests, timesheets), [personId, overtimeRequests, timesheets]);
+  const myOvertimeRequests = useMemo(
+    () => overtimeRequests.filter((r) => r.personId === personId).sort((a, b) => b.date.localeCompare(a.date)),
+    [overtimeRequests, personId],
+  );
+  const overtimeHoursNumber = Number(overtimeHours);
+  const validOvertime = Boolean(overtimeDate) && Number.isFinite(overtimeHoursNumber) && overtimeHoursNumber > 0;
+
+  function handleOvertimeSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!personId || !validOvertime) return;
+    createOvertimeRequest(personId, overtimeDate, overtimeHoursNumber, overtimeNote).catch(console.error);
+    setOvertimeDate('');
+    setOvertimeHours('');
+    setOvertimeNote('');
+  }
 
   function allocationsFor(date: string): TimesheetAllocation[] {
     return byDate.get(date)?.allocations ?? [];
@@ -132,6 +169,78 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
         </div>
       </div>
 
+      <form className="card ma-request-form" onSubmit={handleOvertimeSubmit}>
+        <div className="card-kicker">Déclarer des heures supplémentaires</div>
+        <div className="ma-request-fields">
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="ts-overtime-date">Date</label>
+            <input
+              id="ts-overtime-date"
+              type="date"
+              className="input"
+              value={overtimeDate}
+              onChange={(e) => setOvertimeDate(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label htmlFor="ts-overtime-hours">Heures sup.</label>
+            <input
+              id="ts-overtime-hours"
+              type="number"
+              className="input"
+              style={{ width: 100 }}
+              min={0.5}
+              step={0.5}
+              value={overtimeHours}
+              onChange={(e) => setOvertimeHours(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0, flex: 1 }}>
+            <label htmlFor="ts-overtime-note">Motif (facultatif)</label>
+            <input id="ts-overtime-note" type="text" className="input" value={overtimeNote} onChange={(e) => setOvertimeNote(e.target.value)} />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={!validOvertime}>
+            Envoyer la demande
+          </button>
+        </div>
+        {validOvertime && (
+          <p className="text-muted ma-request-hint">
+            Soumis à la validation de votre manager — une fois validées, {overtimeHoursNumber} h créditeront{' '}
+            {(Math.round((overtimeHoursNumber / 7) * 2) / 2).toLocaleString('fr-FR')} j de récupération.
+          </p>
+        )}
+      </form>
+
+      {myOvertimeRequests.length > 0 && (
+        <div className="field" style={{ marginBottom: 'var(--space-4)' }}>
+          <label>Historique des heures supplémentaires</label>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Heures</th>
+                <th>Motif</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              {myOvertimeRequests.map((r) => (
+                <tr key={r.id}>
+                  <td>{formatFullDate(fromISODate(r.date))}</td>
+                  <td>{r.hours} h</td>
+                  <td className="text-muted">{r.note ?? '—'}</td>
+                  <td>
+                    <span className={`tag ${OVERTIME_STATUS_TAG_CLASS[r.status]}`}>{OVERTIME_STATUS_LABEL[r.status]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <div className="pdc-toolbar">
         <div className="pdc-time-nav">
           <button type="button" className="btn btn-icon btn-secondary" onClick={() => setAnchor((a) => addDays(a, -7))} aria-label="Semaine précédente">
@@ -158,7 +267,8 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
             const declared = declaredPercent(byDate.get(iso));
             const remaining = 100 - declared;
             const weekend = isWeekend(day);
-            const incomplete = !weekend && iso < todayIso && declared < 100;
+            const blockReason = timesheetBlockReason(iso, day, personId, bookings, holidays);
+            const incomplete = !blockReason && iso < todayIso && declared < 100;
 
             return (
               <div
@@ -209,6 +319,7 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
                             max={100}
                             step={PERCENT_STEP}
                             value={a.percent}
+                            disabled={Boolean(blockReason)}
                             onChange={(e) => updatePercent(iso, i, Number(e.target.value))}
                           />
                           <span className="text-muted">%</span>
@@ -223,14 +334,18 @@ export function TimesheetDeclare({ people, projects, timesheets, overtimeRequest
                         </div>
                       );
                     })}
-                    {remaining > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary ts-alloc-add"
-                        onClick={(e: MouseEvent) => setActivePicker({ date: iso, x: e.clientX, y: e.clientY })}
-                      >
-                        + Ajouter ({remaining}% restants)
-                      </button>
+                    {blockReason ? (
+                      allocations.length === 0 && <span className="text-muted ts-alloc-blocked">{blockReason}</span>
+                    ) : (
+                      remaining > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary ts-alloc-add"
+                          onClick={(e: MouseEvent) => setActivePicker({ date: iso, x: e.clientX, y: e.clientY })}
+                        >
+                          + Ajouter ({remaining}% restants)
+                        </button>
+                      )
                     )}
                   </div>
                 </div>

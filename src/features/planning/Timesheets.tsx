@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTestRole } from '../../lib/testRole';
-import type { OvertimeRequest, Person, Project, TimesheetDay } from '../../types';
+import type { Booking, OvertimeRequest, Person, Project, PublicHoliday, TimesheetDay } from '../../types';
 import { TimesheetDeclare } from './TimesheetDeclare';
 import { TimesheetTeamView } from './TimesheetTeamView';
 
@@ -9,11 +9,13 @@ interface TimesheetsProps {
   projects: Project[];
   timesheets: TimesheetDay[];
   overtimeRequests: OvertimeRequest[];
+  bookings: Booking[];
+  holidays: PublicHoliday[];
 }
 
 type Mode = 'declare' | 'team';
 
-export function Timesheets({ people, projects, timesheets, overtimeRequests }: TimesheetsProps) {
+export function Timesheets({ people, projects, timesheets, overtimeRequests, bookings, holidays }: TimesheetsProps) {
   const { role } = useTestRole();
   const canSeeTeamView = role === 'admin';
   const [mode, setMode] = useState<Mode>('declare');
@@ -50,7 +52,14 @@ export function Timesheets({ people, projects, timesheets, overtimeRequests }: T
       )}
 
       {effectiveMode === 'declare' ? (
-        <TimesheetDeclare people={people} projects={projects} timesheets={timesheets} overtimeRequests={overtimeRequests} />
+        <TimesheetDeclare
+          people={people}
+          projects={projects}
+          timesheets={timesheets}
+          overtimeRequests={overtimeRequests}
+          bookings={bookings}
+          holidays={holidays}
+        />
       ) : (
         <TimesheetTeamView people={people} projects={projects} timesheets={timesheets} />
       )}

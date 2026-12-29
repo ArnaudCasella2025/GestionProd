@@ -1,5 +1,36 @@
 import { addDays, isWeekend, toISODate } from '../../lib/dates';
-import { HOURS_PER_DAY, type OvertimeRequest, type TimesheetDay } from '../../types';
+import { HOURS_PER_DAY, type AbsenceType, type Booking, type OvertimeRequest, type PublicHoliday, type TimesheetDay } from '../../types';
+
+/** Absence types that make a day unavailable for timesheet declaration —
+ * télétravail is excluded (still a normal workday, just remote) and so is
+ * récupération (it's declared directly on the timesheet itself, never a
+ * pre-existing booking that would block the day). */
+const BLOCKING_ABSENCE_TYPES: AbsenceType[] = ['conge', 'rtt', 'maladie'];
+
+const ABSENCE_BLOCK_LABEL: Partial<Record<AbsenceType, string>> = {
+  conge: 'Congé',
+  rtt: 'RTT',
+  maladie: 'Maladie',
+};
+
+/** Short label for why `date` can't be declared on — a weekend, a public
+ * holiday, or a day the person has an approved congé/RTT/maladie booking on
+ * — or null if the day is open for declaration. Shown in place of the
+ * "+ Ajouter" button. */
+export function timesheetBlockReason(date: string, day: Date, personId: string, bookings: Booking[], holidays: PublicHoliday[]): string | null {
+  if (isWeekend(day)) return 'Week-end';
+  const holiday = holidays.find((h) => h.date === date);
+  if (holiday) return holiday.label || 'Jour férié';
+  const absence = bookings.find(
+    (b) =>
+      b.personId === personId &&
+      !b.projectId &&
+      BLOCKING_ABSENCE_TYPES.includes(b.absenceType as AbsenceType) &&
+      b.startDate <= date &&
+      date <= b.endDate,
+  );
+  return absence ? (ABSENCE_BLOCK_LABEL[absence.absenceType as AbsenceType] ?? null) : null;
+}
 
 /** A day's total declared share (0-100+, though it should never exceed 100
  * in practice — nothing writes an over-100 day). Guards against a doc saved
@@ -17,18 +48,26 @@ export interface MissingDay {
 }
 
 /**
- * Past weekdays (strictly before today, within `lookbackDays`) where a
- * person declared less than 100% of the day — oldest first.
+ * Past days (strictly before today, within `lookbackDays`) where a person
+ * declared less than 100% of the day — oldest first. Skips weekends, public
+ * holidays, and days blocked by an approved congé/RTT/maladie booking,
+ * since those can't be declared on at all (see timesheetBlockReason).
  */
-export function missingDaysForPerson(personId: string, timesheets: TimesheetDay[], lookbackDays: number): MissingDay[] {
+export function missingDaysForPerson(
+  personId: string,
+  timesheets: TimesheetDay[],
+  lookbackDays: number,
+  bookings: Booking[],
+  holidays: PublicHoliday[],
+): MissingDay[] {
   const byDate = new Map(timesheets.filter((t) => t.personId === personId).map((t) => [t.date, t]));
   const today = new Date();
   const result: MissingDay[] = [];
 
   for (let i = 1; i <= lookbackDays; i++) {
     const day = addDays(today, -i);
-    if (isWeekend(day)) continue;
     const iso = toISODate(day);
+    if (timesheetBlockReason(iso, day, personId, bookings, holidays)) continue;
     const missingPercent = 100 - declaredPercent(byDate.get(iso));
     if (missingPercent > 0) result.push({ date: iso, missingPercent });
   }

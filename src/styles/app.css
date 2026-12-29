@@ -884,6 +884,10 @@
   font-size: 13px;
   padding: 4px 10px;
 }
+.ts-alloc-blocked {
+  font-size: 13px;
+  font-style: italic;
+}
 .ts-day-total {
   flex: none;
   width: 48px;

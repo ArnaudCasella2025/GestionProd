@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { formatFullDate, fromISODate } from '../../lib/dates';
-import { createBooking, createOvertimeRequest, createRequest } from '../../lib/repository';
+import { createBooking, createRequest } from '../../lib/repository';
 import { resolveTestPersonId, useTestRole } from '../../lib/testRole';
 import {
   ABSENCE_LABELS,
@@ -9,13 +9,10 @@ import {
   type AbsenceRequest,
   type AbsenceType,
   type Booking,
-  type OvertimeRequest,
   type Person,
   type RequestStatus,
-  type TimesheetDay,
 } from '../../types';
 import { leaveBalance, requestWorkdayCount, teletravailExceedsQuota } from './absenceCalc';
-import { recupBalance } from './timesheetCalc';
 
 /** Options offered in "Mes absences" — the requestable types (needing
  * director approval) plus télétravail, which is declared directly as a
@@ -27,8 +24,6 @@ interface MyAbsencesProps {
   people: Person[];
   requests: AbsenceRequest[];
   bookings: Booking[];
-  overtimeRequests: OvertimeRequest[];
-  timesheets: TimesheetDay[];
 }
 
 const STATUS_LABEL: Record<RequestStatus, string> = {
@@ -42,7 +37,7 @@ const STATUS_TAG_CLASS: Record<RequestStatus, string> = {
   refused: 'tag-neutral',
 };
 
-export function MyAbsences({ people, requests, bookings, overtimeRequests, timesheets }: MyAbsencesProps) {
+export function MyAbsences({ people, requests, bookings }: MyAbsencesProps) {
   const { role, personId: testPersonId } = useTestRole();
   const isPersonalized = role === 'user';
   const [pickedPersonId, setPickedPersonId] = useState(() => people[0]?.id ?? '');
@@ -50,9 +45,6 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
   const [type, setType] = useState<AbsenceType>('conge');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [overtimeDate, setOvertimeDate] = useState('');
-  const [overtimeHours, setOvertimeHours] = useState('');
-  const [overtimeNote, setOvertimeNote] = useState('');
 
   const person = people.find((p) => p.id === personId);
   const year = new Date().getFullYear();
@@ -60,15 +52,10 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
   const congeBalance = person ? leaveBalance(person, requests, 'conge', year) : null;
   const rttBalance = person ? leaveBalance(person, requests, 'rtt', year) : null;
   const relevantBalance = type === 'conge' ? congeBalance : type === 'rtt' ? rttBalance : null;
-  const recup = useMemo(() => recupBalance(personId, overtimeRequests, timesheets), [personId, overtimeRequests, timesheets]);
 
   const myRequests = useMemo(
     () => requests.filter((r) => r.personId === personId).sort((a, b) => b.startDate.localeCompare(a.startDate)),
     [requests, personId],
-  );
-  const myOvertimeRequests = useMemo(
-    () => overtimeRequests.filter((r) => r.personId === personId).sort((a, b) => b.date.localeCompare(a.date)),
-    [overtimeRequests, personId],
   );
 
   const validRange = Boolean(startDate && endDate && startDate <= endDate);
@@ -78,9 +65,6 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
   const teletravailQuota = person?.teletravailDaysPerWeek ?? DEFAULT_TELETRAVAIL_DAYS_PER_WEEK;
   const teletravailNeedsValidation =
     type === 'teletravail' && validRange && person != null && teletravailExceedsQuota(bookings, personId, startDate, endDate, teletravailQuota);
-
-  const overtimeHoursNumber = Number(overtimeHours);
-  const validOvertime = Boolean(overtimeDate) && Number.isFinite(overtimeHoursNumber) && overtimeHoursNumber > 0;
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -99,15 +83,6 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
     setEndDate('');
   }
 
-  function handleOvertimeSubmit(e: FormEvent) {
-    e.preventDefault();
-    if (!personId || !validOvertime) return;
-    createOvertimeRequest(personId, overtimeDate, overtimeHoursNumber, overtimeNote).catch(console.error);
-    setOvertimeDate('');
-    setOvertimeHours('');
-    setOvertimeNote('');
-  }
-
   return (
     <main className="pdc-main">
       <header className="pdc-header">
@@ -116,8 +91,7 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
           Demandez un congé ou une RTT, ou déclarez un arrêt maladie — chaque demande passe par la validation de votre
           manager. Le télétravail est immédiatement enregistré et n'empêche pas de vous staffer sur un projet ce
           jour-là, dans la limite de votre quota hebdomadaire — au-delà, il passe aussi par la validation de votre
-          manager. Les heures supplémentaires se déclarent aussi ici : une fois validées par votre manager, elles
-          créditent votre solde de récupération, que vous pouvez ensuite poser en % de journée depuis Timesheets.
+          manager. Les heures supplémentaires et la récupération se gèrent depuis Timesheets.
         </p>
         <div className="pdc-header-rule-thick" />
         <div className="pdc-header-rule-thin" />
@@ -166,14 +140,6 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
                 Au-delà, validation de votre manager requise
               </div>
             </div>
-            <div className="card ma-balance-card">
-              <div className="card-kicker">Récupération</div>
-              <div className="ma-balance-figure">{recup.remaining.toLocaleString('fr-FR')} j disponibles</div>
-              <div className="text-muted" style={{ fontSize: 13 }}>
-                {recup.earnedDays.toLocaleString('fr-FR')} j gagnées · {recup.usedDays.toLocaleString('fr-FR')} j posées
-                {recup.pendingHours > 0 ? ` · ${recup.pendingHours} h en attente` : ''}
-              </div>
-            </div>
           </div>
 
           <form className="card ma-request-form" onSubmit={handleSubmit}>
@@ -218,58 +184,7 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
             )}
           </form>
 
-          <form className="card ma-request-form" onSubmit={handleOvertimeSubmit}>
-            <div className="card-kicker">Déclarer des heures supplémentaires</div>
-            <div className="ma-request-fields">
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ma-overtime-date">Date</label>
-                <input
-                  id="ma-overtime-date"
-                  type="date"
-                  className="input"
-                  value={overtimeDate}
-                  onChange={(e) => setOvertimeDate(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0 }}>
-                <label htmlFor="ma-overtime-hours">Heures sup.</label>
-                <input
-                  id="ma-overtime-hours"
-                  type="number"
-                  className="input"
-                  style={{ width: 100 }}
-                  min={0.5}
-                  step={0.5}
-                  value={overtimeHours}
-                  onChange={(e) => setOvertimeHours(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="field" style={{ marginBottom: 0, flex: 1 }}>
-                <label htmlFor="ma-overtime-note">Motif (facultatif)</label>
-                <input
-                  id="ma-overtime-note"
-                  type="text"
-                  className="input"
-                  value={overtimeNote}
-                  onChange={(e) => setOvertimeNote(e.target.value)}
-                />
-              </div>
-              <button type="submit" className="btn btn-primary" disabled={!validOvertime}>
-                Envoyer la demande
-              </button>
-            </div>
-            {validOvertime && (
-              <p className="text-muted ma-request-hint">
-                Soumis à la validation de votre manager — une fois validées, {overtimeHoursNumber} h créditeront
-                {' '}
-                {(Math.round((overtimeHoursNumber / 7) * 2) / 2).toLocaleString('fr-FR')} j de récupération.
-              </p>
-            )}
-          </form>
-
-          <h2 style={{ marginTop: 'var(--space-6)' }}>Historique des absences</h2>
+          <h2 style={{ marginTop: 'var(--space-6)' }}>Historique</h2>
           {myRequests.length === 0 ? (
             <p className="text-muted">Aucune demande pour l'instant.</p>
           ) : (
@@ -293,34 +208,6 @@ export function MyAbsences({ people, requests, bookings, overtimeRequests, times
                       {r.startDate !== r.endDate ? ` → ${formatFullDate(fromISODate(r.endDate))}` : ''}
                     </td>
                     <td>{requestWorkdayCount(r.startDate, r.endDate)}</td>
-                    <td>
-                      <span className={`tag ${STATUS_TAG_CLASS[r.status]}`}>{STATUS_LABEL[r.status]}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          <h2 style={{ marginTop: 'var(--space-6)' }}>Historique des heures supplémentaires</h2>
-          {myOvertimeRequests.length === 0 ? (
-            <p className="text-muted">Aucune demande pour l'instant.</p>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Heures</th>
-                  <th>Motif</th>
-                  <th>Statut</th>
-                </tr>
-              </thead>
-              <tbody>
-                {myOvertimeRequests.map((r) => (
-                  <tr key={r.id}>
-                    <td>{formatFullDate(fromISODate(r.date))}</td>
-                    <td>{r.hours} h</td>
-                    <td className="text-muted">{r.note ?? '—'}</td>
                     <td>
                       <span className={`tag ${STATUS_TAG_CLASS[r.status]}`}>{STATUS_LABEL[r.status]}</span>
                     </td>
